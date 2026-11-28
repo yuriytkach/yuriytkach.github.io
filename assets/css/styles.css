@@ -604,6 +604,13 @@ time,
 .btn.alt { background: transparent; color: var(--signal); }
 .btn.alt:hover { background: var(--signal-soft); color: var(--signal-hi); }
 
+/* Volunteering — note about the foundation */
+.fund-note { max-width: 74ch; }
+.fund-note h2 { margin: 0 0 var(--s3); }
+.fund-note p { color: var(--ink-2); margin: 0 0 var(--s3); }
+.fund-note .kicker { margin-bottom: var(--s2); }
+.fund-note-actions { display: flex; flex-wrap: wrap; gap: var(--s3); margin: var(--s4) 0 0 !important; }
+
 /* --------------------------------------------------------------------------
    7. Home — about + feature cards
    -------------------------------------------------------------------------- */
