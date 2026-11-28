@@ -419,6 +419,14 @@ time,
   max-width: 42ch;
 }
 .hero-banner-content .hero-subtitle time { color: var(--on-media-2); }
+.hero-banner-content .hero-actions { margin: var(--s5) 0 0; max-width: none; }
+/* beside the photo the text block is anchored by its bottom edge; the button
+   hangs into the padding below instead of lifting the text onto the hills */
+@media (min-width: 600px) {
+  .hero-banner--home .hero-banner-content .hero-actions {
+    margin: var(--s4) 0 calc(-44px - var(--s4));
+  }
+}
 
 /* per-page hero art */
 .hero-banner--home     { --hero-image: image-set(url("/assets/images/hero-home.webp") type("image/webp"), url("/assets/images/hero-home.jpg") type("image/jpeg")); --hero-position: center 48%; }
@@ -793,7 +801,7 @@ time,
 }
 .post-year::before { content: none; }
 .post-year::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
-.post-year:first-of-type { margin-top: 0; }
+.post-year-group:first-of-type .post-year { margin-top: 0; }
 
 /* Individually bordered rather than sharing hairlines: a year group with two
    posts should not leave an empty panel where the rest of the row would be. */
@@ -827,7 +835,12 @@ time,
   transition: transform var(--t) linear;
 }
 .post-card:hover::after,
-.post-card:focus-visible::after { transform: scaleX(1); }
+.post-card:focus-within::after { transform: scaleX(1); }
+/* the title link covers the whole card; the language link sits above it */
+.post-card-link { color: inherit; text-decoration: none; }
+.post-card-link::before { content: ""; position: absolute; inset: 0; }
+.post-card-link:focus-visible { outline: none; }
+.post-card:has(.post-card-link:focus-visible) { outline: 2px solid var(--signal); outline-offset: 2px; }
 .post-card img {
   width: 100%;
   aspect-ratio: 16 / 10;
@@ -839,19 +852,44 @@ time,
 .post-card .meta { padding: var(--s4); display: flex; flex-direction: column; gap: 0.3rem; }
 .post-card h3 { font-size: 1rem; margin: 0; line-height: 1.25; }
 .post-card p { color: var(--muted); margin: 0; font-size: 0.88rem; line-height: 1.5; }
-.post-card .lang-tag {
+.lang-tag {
   align-self: flex-start;
   font-family: var(--font-mono);
-  font-size: 0.63rem;
-  letter-spacing: 0.12em;
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
   border: 1px solid var(--rule);
   border-radius: var(--r-sm);
   padding: 0.05rem 0.32rem;
 }
-.post-card[data-lang="uk"] .lang-tag { color: var(--ua-blue); border-color: color-mix(in srgb, var(--ua-blue) 40%, transparent); }
 .post-card-head { display: flex; align-items: center; gap: var(--s2); }
+.lang-tags { display: inline-flex; gap: 0.3rem; }
+.lang-tag[data-tag="uk"] { color: var(--ua-blue); border-color: color-mix(in srgb, var(--ua-blue) 40%, transparent); }
+a.lang-tag--link { position: relative; z-index: 1; text-decoration: none; }
+a.lang-tag--link:hover { background: color-mix(in srgb, var(--ua-blue) 12%, transparent); }
+
+/* older years: one line per report */
+.post-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.post-row {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--s4);
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.post-row-link {
+  font-family: var(--font-display);
+  font-weight: 500;
+  color: var(--ink);
+  text-decoration: none;
+}
+.post-row-link:hover { color: var(--signal); text-decoration: underline; text-underline-offset: 0.2em; }
+@media (max-width: 599px) {
+  .post-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0.15rem var(--s3); }
+  .post-row time { grid-column: 1 / -1; }
+}
 
 /* --------------------------------------------------------------------------
    10. Post page
@@ -974,7 +1012,7 @@ time,
 .stat-card { padding: var(--s5); background: var(--panel); border: 1px solid var(--rule); }
 .stat-card + .stats-grid { margin-top: 1px; }
 .stat-img { max-width: 100%; height: auto; display: block; margin-inline: auto; }
-.stat-card embed.stat-img { width: 100%; height: auto; }
+.stat-img--wide { width: 100%; }
 
 .stat-img--card { width: 340px; max-width: 100%; margin-inline: auto; }
 .resume-actions { margin-top: var(--s4); }

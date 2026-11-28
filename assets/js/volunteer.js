@@ -11,9 +11,8 @@
 
   var buttons = Array.prototype.slice.call(toolbar.querySelectorAll('.filter-btn'));
   var counter = toolbar.querySelector('.post-count');
-  var cards = Array.prototype.slice.call(document.querySelectorAll('.post-card'));
-  var years = Array.prototype.slice.call(document.querySelectorAll('.post-year'));
-  var grids = Array.prototype.slice.call(document.querySelectorAll('.post-grid'));
+  var items = Array.prototype.slice.call(document.querySelectorAll('.post-item'));
+  var groups = Array.prototype.slice.call(document.querySelectorAll('.post-year-group'));
 
   function label(n) {
     return n + (n === 1 ? ' report' : ' reports');
@@ -22,19 +21,26 @@
   function apply(lang) {
     var shown = 0;
 
-    cards.forEach(function (card) {
-      var match = lang === 'all' || card.getAttribute('data-lang') === lang;
-      card.hidden = !match;
+    items.forEach(function (item) {
+      var langs = (item.getAttribute('data-lang') || '').split(' ');
+      var match = lang === 'all' || langs.indexOf(lang) !== -1;
+      item.hidden = !match;
       if (match) shown++;
+
+      /* an English post and its Ukrainian twin share one entry: point its
+         main link and title at the version the reader asked for */
+      var link = item.querySelector('[data-href-en]');
+      if (link) {
+        var v = lang === 'uk' ? 'uk' : 'en';
+        link.setAttribute('href', link.getAttribute('data-href-' + v));
+        link.textContent = link.getAttribute('data-title-' + v);
+        if (v === 'uk') link.setAttribute('lang', 'uk'); else link.removeAttribute('lang');
+      }
     });
 
-    /* hide a year heading when its whole group filtered out */
-    grids.forEach(function (grid, i) {
-      var any = Array.prototype.some.call(grid.querySelectorAll('.post-card'), function (c) {
-        return !c.hidden;
-      });
-      grid.hidden = !any;
-      if (years[i]) years[i].hidden = !any;
+    /* hide a year when its whole group filtered out */
+    groups.forEach(function (group) {
+      group.hidden = !group.querySelector('.post-item:not([hidden])');
     });
 
     /* aria-pressed carries the state for assistive tech; the class carries the

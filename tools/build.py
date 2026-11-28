@@ -147,10 +147,30 @@ def clip(text: str, limit: int = 165) -> str:
     return text[:limit].rsplit(" ", 1)[0].rstrip(" ,.;:—-") + "…"
 
 
+# Fundraiser posts were edited after they closed, so their excerpts open with a
+# status line ("Update: Fundraiser is closed! Thank you all! Report is here",
+# "( English version ) Оновлення: збір закрито! Всім дякую!") glued onto the
+# real text. The Ghost export also scraped the donation widget into some of
+# them ("--> 100% 1000$ View Donations"). Peel that prefix off so the excerpt
+# starts where the post does. Thanks are only dropped right after a "closed"
+# line — elsewhere they are the post's own first words.
+_EXCERPT_PREFIX = re.compile(
+    r"^\s*"
+    r"(?:-->\s*\d+%[\d$€₴.,\s]*)?"
+    r"(?:View Donations\s*)?"
+    r"(?:\(\s*English version\s*\)\s*)?"
+    r"(?:"
+    r"(?:(?:Update|Оновлення)(?:\s*\d+)?\s*:\s*)?"
+    r"(?:Fundraiser is closed|[Зз]бір (?:закрито|завершено))[.!]?\s*"
+    r"(?:(?:Thank you (?:all|everyone)|Всім дякую|Дякую всім)[.!]\s*)?"
+    r"(?:(?:Report is here|Звіт тут)\s*)?"
+    r")?"
+    r"(?:Updated \d{4}-\d{2}-\d{2} with fund goal\s*)?"
+)
+
+
 def clean_excerpt(text: str) -> str:
-    """The Ghost export scraped the donation widget's button label into 28 of
-    the excerpts, so they all open with 'View Donations'. Drop it."""
-    return re.sub(r"^\s*View Donations\s*", "", text or "").strip()
+    return _EXCERPT_PREFIX.sub("", (text or "").strip(), count=1).strip()
 
 
 def has_webp(stem: str) -> bool:
@@ -266,6 +286,9 @@ def load_posts():
     posts = json.loads(POSTS_JSON.read_text(encoding="utf-8"))
 
     for p in posts:
+        # some titles were exported already HTML-escaped ("&amp;"); every
+        # template escapes again, so store them as plain text
+        p["title"] = html.unescape(p["title"])
         page = ROOT / "volunteer" / "posts" / p["slug"] / "index.html"
         lang = "en"
         if page.exists():
@@ -300,10 +323,55 @@ def load_posts():
     return posts
 
 
+# Years shown as photo cards; everything older is a compact date + title list,
+# so the archive stays scannable instead of a 60-card wall.
+CARD_YEARS = 2
+
+
 def render_volunteer_list(posts) -> str:
+    # An English post and its Ukrainian twin are one entry: the English one
+    # leads, the twin rides along as a "UA" link.
+    by_slug = {p["slug"]: p for p in posts}
+    entries = [
+        p for p in posts
+        if not (p["lang"] == "uk" and p["pair"] and by_slug.get(p["pair"], {}).get("lang") == "en")
+    ]
+
     by_year: dict[str, list] = {}
-    for p in posts:
+    for p in entries:
         by_year.setdefault(p["dateISO"][:4], []).append(p)
+    years = sorted(by_year, reverse=True)
+
+    def langs(p):
+        twin = by_slug.get(p["pair"]) if p["pair"] else None
+        return (p, twin) if twin else (p, None)
+
+    def title(p):
+        return esc(p["title"])
+
+    def link(p, twin, cls):
+        """The entry's main link. A paired entry carries both versions so the
+        language filter can point it at the one the reader picked."""
+        attrs = f'class="{cls}" href="/volunteer/posts/{p["slug"]}/"'
+        if twin:
+            attrs += (
+                f' data-href-en="/volunteer/posts/{p["slug"]}/" data-title-en="{title(p)}"'
+                f' data-href-uk="/volunteer/posts/{twin["slug"]}/" data-title-uk="{title(twin)}"'
+            )
+        return f'<a {attrs}>{title(p)}</a>'
+
+    def tags(p, twin):
+        own = "UA" if p["lang"] == "uk" else "EN"
+        out = f'<span class="lang-tag" data-tag="{p["lang"]}">{own}</span>'
+        if twin:
+            out += (
+                f'<a class="lang-tag lang-tag--link" data-tag="uk" href="/volunteer/posts/{twin["slug"]}/" '
+                f'hreflang="uk" lang="uk" aria-label="Українською: {title(twin)}">UA</a>'
+            )
+        return f'<span class="lang-tags">{out}</span>'
+
+    def data_lang(p, twin):
+        return f'{p["lang"]} {twin["lang"]}' if twin else p["lang"]
 
     out = [
         '<div class="post-toolbar">',
@@ -313,15 +381,24 @@ def render_volunteer_list(posts) -> str:
         '      <button class="filter-btn" type="button" data-lang="en" aria-pressed="false">English</button>',
         '      <button class="filter-btn" type="button" data-lang="uk" aria-pressed="false">Українська</button>',
         "    </div>",
-        f'    <p class="post-count">{len(posts)} reports</p>',
+        f'    <p class="post-count">{len(entries)} reports</p>',
         "  </div>",
     ]
 
-    for year in sorted(by_year, reverse=True):
-        group = by_year[year]
+    for i, year in enumerate(years):
+        as_cards = i < CARD_YEARS
+        out.append('  <section class="post-year-group">')
         out.append(f'  <h2 class="post-year no-mark">{year} <span class="sr-only">reports</span></h2>')
-        out.append('  <div class="post-grid">')
-        for p in group:
+        out.append('  <div class="post-grid">' if as_cards else '  <ul class="post-list">')
+        for p in by_year[year]:
+            p, twin = langs(p)
+            date = f'<time datetime="{p["dateISO"]}">{esc(p["dateHuman"])}</time>'
+            if not as_cards:
+                out.append(
+                    f'    <li class="post-row post-item" data-lang="{data_lang(p, twin)}">'
+                    f'{date}{link(p, twin, "post-row-link")}{tags(p, twin)}</li>'
+                )
+                continue
             cover = p.get("cover")
             img = ""
             if cover:
@@ -334,18 +411,17 @@ def render_volunteer_list(posts) -> str:
                     img = (
                         f'<picture><source srcset="{esc(thumb)}" type="image/webp" />{img}</picture>'
                     )
-            tag = "UA" if p["lang"] == "uk" else "EN"
             out.append(
-                f'    <a class="post-card" href="/volunteer/posts/{p["slug"]}/" data-lang="{p["lang"]}">'
+                f'    <article class="post-card post-item" data-lang="{data_lang(p, twin)}">'
                 f"{img}"
                 f'<div class="meta">'
-                f'<div class="post-card-head"><time datetime="{p["dateISO"]}">{esc(p["dateHuman"])}</time>'
-                f'<span class="lang-tag">{tag}</span></div>'
-                f'<h3>{esc(p["title"])}</h3>'
+                f'<div class="post-card-head">{date}{tags(p, twin)}</div>'
+                f'<h3>{link(p, twin, "post-card-link")}</h3>'
                 f'<p>{esc(clip(clean_excerpt(p.get("excerpt", "")), 130))}</p>'
-                f"</div></a>"
+                f"</div></article>"
             )
-        out.append("  </div>")
+        out.append("  </div>" if as_cards else "  </ul>")
+        out.append("  </section>")
 
     return "\n".join(out)
 
